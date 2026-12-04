@@ -76,15 +76,33 @@ main() {
 }
 
 # fetch tải một file của bản phát hành và kiểm tra SHA-256 theo checksums.txt.
-fetch() { # fetch <tên asset> <đích>
-	local name=$1 dst=$2
-	[[ -f $TMP/checksums.txt ]] || curl -fsSL --retry 3 -o "$TMP/checksums.txt" "$BASE/checksums.txt" || die "không tải được checksums.txt của $TAG"
-	curl -fsSL --retry 3 --connect-timeout 20 -o "$dst" "$BASE/$name" || die "không tải được $name ($BASE/$name)"
+# Tham số thứ 3 (tuỳ chọn): "soft" = trả mã lỗi thay vì thoát toàn bộ script.
+fetch() { # fetch <tên asset> <đích> [soft]
+	local name=$1 dst=$2 mode=${3:-hard}
+	if [[ ! -f $TMP/checksums.txt ]]; then
+		if ! curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 30 -o "$TMP/checksums.txt" "$BASE/checksums.txt"; then
+			[[ $mode == soft ]] && { warn "không tải được checksums.txt của $TAG"; return 1; }
+			die "không tải được checksums.txt của $TAG"
+		fi
+	fi
+	if ! curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 -o "$dst" "$BASE/$name"; then
+		rm -f "$dst"
+		[[ $mode == soft ]] && { warn "không tải được $name ($BASE/$name)"; return 1; }
+		die "không tải được $name ($BASE/$name)"
+	fi
 	local want got
 	want=$(awk -v f="$name" '$2==f || $2=="*"f {print $1}' "$TMP/checksums.txt")
-	[[ -n $want ]] || die "$name không có trong checksums.txt"
+	if [[ -z $want ]]; then
+		rm -f "$dst"
+		[[ $mode == soft ]] && { warn "$name không có trong checksums.txt"; return 1; }
+		die "$name không có trong checksums.txt"
+	fi
 	if command -v sha256sum >/dev/null; then got=$(sha256sum "$dst" | awk '{print $1}'); else got=$(shasum -a 256 "$dst" | awk '{print $1}'); fi
-	[[ $want == "$got" ]] || die "$name sai checksum (tải lỗi hoặc bị sửa) — thử lại"
+	if [[ $want != "$got" ]]; then
+		rm -f "$dst"
+		[[ $mode == soft ]] && { warn "$name sai checksum — bỏ qua"; return 1; }
+		die "$name sai checksum (tải lỗi hoặc bị sửa) — thử lại"
+	fi
 }
 
 need_server() {
@@ -103,14 +121,25 @@ fetch_bundle() {
 }
 
 # Máy chính giữ sẵn mnv cho máy khách để người dùng tải từ panel.
+# Khi cập nhật (mode=soft), lỗi tạm thời khi tải 1 bản máy khách chỉ cảnh báo chứ không huỷ cập nhật server.
 fetch_dist() {
+	local mode=${1:-hard}
 	say "Tải mnv cho máy khách (Windows/macOS/Linux) để panel cho tải"
 	mkdir -p "$TMP/dist"
-	local t
+	local t count=0
 	for t in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64 windows-amd64.exe windows-arm64.exe; do
-		fetch "mnv-$t" "$TMP/dist/mnv-$t"
+		printf '  · tải mnv-%s…\n' "$t"
+		if fetch "mnv-$t" "$TMP/dist/mnv-$t" "$mode"; then
+			count=$((count + 1))
+		fi
 	done
-	ok "6 bản"
+	if ((count == 6)); then
+		ok "6 bản"
+	elif ((count > 0)); then
+		warn "chỉ tải được $count/6 bản máy khách (panel vẫn tiếp tục cập nhật)"
+	else
+		warn "không tải được bản máy khách nào (panel vẫn tiếp tục cập nhật)"
+	fi
 }
 
 detect_ip() {
@@ -182,7 +211,7 @@ do_update() {
 		if grep -q '"role": *"worker"' /var/lib/mnv/state.json; then
 			run_setup --role agent
 		else
-			fetch_dist
+			fetch_dist soft
 			run_setup --role control
 		fi
 	elif cur=$(find_client) && [[ -n $cur ]]; then
