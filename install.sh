@@ -24,6 +24,7 @@ EMAIL=""
 JOIN=""
 PUBLIC_IP=""
 YES=""
+WITH_DIST=0
 EXTRA=()
 
 if [[ -t 1 ]]; then B=$'\033[1m' G=$'\033[32m' R=$'\033[31m' Y=$'\033[33m' N=$'\033[0m'; else B="" G="" R="" Y="" N=""; fi
@@ -42,6 +43,7 @@ main() {
 		--join) JOIN=${2:-}; shift 2 ;;
 		--public-ip) PUBLIC_IP=${2:-}; shift 2 ;;
 		--version) VERSION=${2:-}; shift 2 ;;
+		--with-dist) WITH_DIST=1; shift ;;
 		--yes | -y) YES=--yes; shift ;;
 		--purge | --keep-data) EXTRA+=("$1"); shift ;;
 		-h | --help | help) usage; exit 0 ;;
@@ -66,7 +68,7 @@ main() {
 	trap 'rm -rf "$TMP"' EXIT
 	case $CMD in
 	client) install_client ;;
-	control) need_server; fetch_bundle; fetch_dist; detect_ip; run_setup --role control ;;
+	control) need_server; fetch_bundle; if [[ $WITH_DIST == 1 ]]; then fetch_dist; fi; detect_ip; run_setup --role control ;;
 	agent)
 		[[ -n $JOIN ]] || die "cần mã tham gia: --join 'mnv1....' (tạo ở trang Server của panel, hoặc: sudo mnv control node add <tên>)"
 		need_server; fetch_bundle; run_setup --role agent --join "$JOIN" ;;
@@ -211,7 +213,7 @@ do_update() {
 		if grep -q '"role": *"worker"' /var/lib/mnv/state.json; then
 			run_setup --role agent
 		else
-			fetch_dist soft
+			if [[ $WITH_DIST == 1 ]]; then fetch_dist soft; fi
 			run_setup --role control
 		fi
 	elif cur=$(find_client) && [[ -n $cur ]]; then
