@@ -17,7 +17,8 @@
 set -euo pipefail
 
 REPO=${MNV_REPO:-kayandk/mnv}
-VERSION=latest
+VERSION=${MNV_VERSION:-latest}
+VERSION_RE='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 CMD=""
 DOMAIN=""
 EMAIL=""
@@ -51,6 +52,9 @@ main() {
 		esac
 	done
 	[[ -n $CMD ]] || { usage; die "chọn việc cần làm: control | agent | client | update | uninstall"; }
+	if [[ $VERSION != latest && ! $VERSION =~ $VERSION_RE ]]; then
+		die "phiên bản '$VERSION' không hợp lệ (cần dạng vX.Y.Z)"
+	fi
 	OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 	case $(uname -m) in x86_64 | amd64) ARCH=amd64 ;; aarch64 | arm64) ARCH=arm64 ;; *) die "CPU $(uname -m) chưa hỗ trợ" ;; esac
 	if [[ -n ${MNV_BASE:-} ]]; then # thử nghiệm: kho phát hành giả (vd. http://127.0.0.1:8000)
@@ -59,7 +63,7 @@ main() {
 	elif [[ $VERSION == latest ]]; then
 		BASE="https://github.com/$REPO/releases/latest/download"
 		TAG=$(curl -fsSLI --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" | sed 's#.*/tag/##')
-		[[ $TAG == v* ]] || die "chưa có bản phát hành nào ở https://github.com/$REPO/releases"
+		[[ $TAG =~ $VERSION_RE ]] || die "chưa có bản phát hành hợp lệ ở https://github.com/$REPO/releases"
 	else
 		BASE="https://github.com/$REPO/releases/download/$VERSION"
 		TAG=$VERSION

@@ -25,7 +25,14 @@ if ($env:MNV_UNINSTALL) {
 $rawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $arch = if ($rawArch -eq "ARM64") { "arm64" } else { "amd64" }
 $name = "mnv-windows-$arch.exe"
-$base = if ($env:MNV_VERSION) { "https://github.com/$repo/releases/download/$($env:MNV_VERSION)" } else { "https://github.com/$repo/releases/latest/download" }
+if ($env:MNV_VERSION) {
+  if ($env:MNV_VERSION -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') {
+    throw "Phiên bản MNV_VERSION '$($env:MNV_VERSION)' không hợp lệ (cần dạng vX.Y.Z)."
+  }
+  $base = "https://github.com/$repo/releases/download/$($env:MNV_VERSION)"
+} else {
+  $base = "https://github.com/$repo/releases/latest/download"
+}
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $tmp = Join-Path $dir "mnv.exe.download"
 Write-Host "Tải $name từ $base ..."
@@ -33,7 +40,7 @@ Invoke-WebRequest -UseBasicParsing "$base/$name" -OutFile $tmp
 $sums = (Invoke-WebRequest -UseBasicParsing "$base/checksums.txt").Content
 $want = ($sums -split "`n" | Where-Object { $_ -match "\s\*?$([regex]::Escape($name))\r?$" } | ForEach-Object { ($_ -split "\s+")[0] }) | Select-Object -First 1
 $got = (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower()
-if (-not $want -or $want.ToLower() -ne $got) { Remove-Item -Force $tmp; throw "Sai checksum $name — thử lại." }
+if (-not $want -or $want -notmatch '^[0-9a-fA-F]{64}$' -or $want.ToLower() -ne $got) { Remove-Item -Force $tmp; throw "Sai checksum $name — thử lại." }
 if (Test-Path $exe) {
   try { Remove-Item -Force "$exe.old" -ErrorAction SilentlyContinue; Move-Item -Force $exe "$exe.old" } catch {}
 }
