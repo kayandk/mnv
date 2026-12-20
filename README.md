@@ -38,6 +38,7 @@ mnv init .                     # phân tích code và tạo .mnv.yaml (mnv/v5)
 mnv push --version 1.0.0       # đóng gói & đẩy artifact build sẵn lên S3/R2 (nếu dùng Store)
 mnv deploy . --draft           # tạo bản nháp để cấu hình Env 3 tầng trước, hoặc bỏ --draft để chạy thẳng
 mnv status -p <project> -o | mnv logs -p <project> api -f | mnv exec -p <project> api
+mnv forward -p <project> pg    # đưa cổng service về localhost máy bạn (giống kubectl port-forward), không mở cổng ra Internet
 mnv db create postgres pg-main && mnv backup pg-main
 mnv help
 ```
